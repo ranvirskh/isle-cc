@@ -544,7 +544,7 @@ struct LiveActivityView: View {
                     Text("\(p)%").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.9))
                 }
                 if model.mediaLive, model.usagePercent == nil {
-                    EqualizerView(active: (media.now?.isPlaying ?? false) && model.phase == .collapsed)
+                    EqualizerView(active: (media.now?.isPlaying ?? false) && model.phase == .collapsed, art: media.artwork)
                         .frame(width: 14)
                 }
             }
@@ -585,9 +585,10 @@ struct PrivacyDots: View {
 /// Four bars animated by Core Animation, so the motion runs on the GPU and costs almost no CPU.
 struct EqualizerView: NSViewRepresentable {
     let active: Bool
+    var art: NSImage?
 
     func makeNSView(context: Context) -> EqualizerNSView { EqualizerNSView() }
-    func updateNSView(_ v: EqualizerNSView, context: Context) { v.setActive(active && !Motion.reduceMotion) }
+    func updateNSView(_ v: EqualizerNSView, context: Context) { v.setArt(art); v.setActive(active && !Motion.reduceMotion) }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: EqualizerNSView, context: Context) -> CGSize? { CGSize(width: 14, height: 11) }
 }
 
@@ -619,6 +620,25 @@ final class EqualizerNSView: NSView {
             bar.bounds = CGRect(x: 0, y: 0, width: w, height: h)
             bar.position = CGPoint(x: x0 + CGFloat(i) * (w + gap) + w / 2, y: h / 2)
         }
+    }
+
+    private weak var tintedFor: NSImage?
+
+    /// Colors the bars with the cover's average shade, lifted so it stays visible on the black island.
+    func setArt(_ image: NSImage?) {
+        guard image !== tintedFor else { return }
+        tintedFor = image
+        var color = NSColor.white.withAlphaComponent(0.92)
+        if let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+           let px = { ctx.interpolationQuality = .medium; ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1)); return ctx.data?.assumingMemoryBound(to: UInt8.self) }() {
+            let avg = NSColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
+            var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0
+            avg.usingColorSpace(.deviceRGB)?.getHue(&h, saturation: &sat, brightness: &b, alpha: nil)
+            color = NSColor(hue: h, saturation: max(sat, 0.25), brightness: max(b, 0.85), alpha: 1)
+        }
+        bars.forEach { $0.backgroundColor = color.cgColor }
     }
 
     func setActive(_ on: Bool) {
@@ -707,6 +727,8 @@ struct UsageChip: View {
                 }
             }
             .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+            // Keep the full width so the parent ViewThatFits drops the reset time instead of this text truncating to "…".
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(Color.white.opacity(0.12)))
             .opacity(stale ? 0.6 : 1)

@@ -25,10 +25,13 @@ final class ClaudeUsageController: ObservableObject {
     /// (It used to move to the left with the time left until reset.)
     var pillAlert: ClaudeUsage.Alert? { nil }
 
+    private static let bridgeURL = Paths.support.appendingPathComponent("Agents/claude-limits.json")
     private let settings = Settings.shared
     private var timer: Timer?
     private var inFlight = false
     private var authFailures = 0
+    /// The last request was answered 429. Switching apps must not cut that wait short: Anthropic's Retry-After is about an hour.
+    private var rateLimited = false
     private var backoffUntil = Date.distantPast
     private var lastFetch = Date.distantPast
     private let monitor = ClaudeActivityMonitor()
@@ -56,6 +59,8 @@ final class ClaudeUsageController: ObservableObject {
                 if (n.object as? String) == SettingsKey.claudeUsage { self?.sync() }
             }
         }
+        // Show the last saved reading right away (expired windows are filtered out by the display) until a fresh one arrives.
+        if let data = try? Data(contentsOf: Self.bridgeURL), let file = ClaudeStatusline.decodeBridgeFile(data) { windows = file.windows }
         sync()
     }
 
@@ -91,11 +96,11 @@ final class ClaudeUsageController: ObservableObject {
         }
         // Coming back to Claude or a terminal is when the reading matters, so a stale "token rejected" or "rate limited" wait
         // should not hide it. At most one retry every two minutes, so switching apps cannot hammer the endpoint.
-        if active, failed, Date().timeIntervalSince(lastFetch) > 120 { backoffUntil = .distantPast; refreshIfStale() }
+        if active, failed, !rateLimited, Date().timeIntervalSince(lastFetch) > 120 { backoffUntil = .distantPast; refreshIfStale() }
         guard active != claudeActive else { return }
         claudeActive = active
         guard active else { return }
-        if failed { backoffUntil = .distantPast }
+        if failed, !rateLimited { backoffUntil = .distantPast }
         refreshIfStale()
     }
 
@@ -138,6 +143,7 @@ final class ClaudeUsageController: ObservableObject {
             let outcome = await Self.fetch()
             guard let self else { return }
             self.inFlight = false
+            self.rateLimited = false
             if case .noToken = outcome { self.needsSignIn = true } else { self.needsSignIn = false }
             switch outcome {
             case .ok(let result):
@@ -148,6 +154,7 @@ final class ClaudeUsageController: ObservableObject {
                 self.bridge(result)
             case .rateLimited(let wait):
                 self.failed = true
+                self.rateLimited = true
                 self.backoffUntil = Date().addingTimeInterval(wait)
             case .unauthorized, .noToken:
                 // Claude Code renews its token every few hours, so an expired one is usually fixed within minutes: retry
@@ -164,7 +171,7 @@ final class ClaudeUsageController: ObservableObject {
 
     /// Also feeds the Agents tab, which reads limits from this file.
     private func bridge(_ windows: [LimitWindow]) {
-        let url = Paths.support.appendingPathComponent("Agents/claude-limits.json")
+        let url = Self.bridgeURL
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             if let data = ClaudeStatusline.encodeBridgeFile(windows: windows, now: Date()) { try data.write(to: url, options: .atomic) }
@@ -201,7 +208,7 @@ final class ClaudeUsageController: ObservableObject {
             case 429:
                 let wait = http?.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init) ?? interval * 2
                 Log.write("usage: rate limited, backing off \(Int(wait)) s")
-                return .rateLimited(min(max(wait, interval), 600))
+                return .rateLimited(min(max(wait, interval), 3600))
             default:
                 Log.write("usage: request failed (HTTP \(http?.statusCode ?? 0))")
                 return .failed
