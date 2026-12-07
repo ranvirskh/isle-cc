@@ -161,6 +161,25 @@ struct ExpandedView: View {
         }
         .animation(Motion.ease(Motion.tabSwitchDuration, .tabs), value: model.tab)
         .animation(Motion.ease(Motion.tabSwitchDuration, .tabs), value: model.showingDropTargets)
+        .overlay(alignment: .topTrailing) {
+            if model.showBatterySummary {
+                KwikBatterySummaryCard(feed: env.kwik)
+                    .padding(.top, model.headerHeight + 2)
+                    .padding(.trailing, flare + 16)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topTrailing)))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if model.showGlanceCard {
+                GlanceCard(feed: env.glance)
+                    .padding(.top, model.headerHeight + 2)
+                    .padding(.trailing, flare + 16)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topTrailing)))
+            }
+        }
+        .animation(Motion.ease(0.2, .content), value: model.showBatterySummary)
+        .animation(Motion.ease(0.2, .content), value: model.showGlanceCard)
+        .onChange(of: model.tab) { _, _ in model.showBatterySummary = false; model.showGlanceCard = false }
     }
 }
 
@@ -218,7 +237,8 @@ struct HeaderView: View {
             HeaderIconButton(symbol: "gearshape.fill", help: "Settings") { AppDelegate.shared.showSettings() }
             if settings.weatherEnabled, let w = weather.reading { WeatherChip(reading: w) }
             if settings.privacyIndicator { PrivacyDots(state: model.privacy) }
-            if settings.batteryInHeader, devices.battery.hasBattery { BatteryChip(state: devices.battery) }
+            if env.glance.isRunning { GlanceChip(feed: env.glance) }
+            if settings.batteryInHeader, devices.battery.hasBattery { LinkedBatteryChip(state: devices.battery) }
     }
 
     private var tabs: [IslandTab] { settings.visibleTabs }
@@ -524,7 +544,7 @@ struct LiveActivityView: View {
                     Text("\(p)%").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.9))
                 }
                 if model.mediaLive, model.usagePercent == nil {
-                    EqualizerView(active: (media.now?.isPlaying ?? false) && model.phase == .collapsed)
+                    EqualizerView(active: (media.now?.isPlaying ?? false) && model.phase == .collapsed, art: media.artwork)
                         .frame(width: 14)
                 }
             }
@@ -565,9 +585,10 @@ struct PrivacyDots: View {
 /// Four bars animated by Core Animation, so the motion runs on the GPU and costs almost no CPU.
 struct EqualizerView: NSViewRepresentable {
     let active: Bool
+    var art: NSImage?
 
     func makeNSView(context: Context) -> EqualizerNSView { EqualizerNSView() }
-    func updateNSView(_ v: EqualizerNSView, context: Context) { v.setActive(active && !Motion.reduceMotion) }
+    func updateNSView(_ v: EqualizerNSView, context: Context) { v.setArt(art); v.setActive(active && !Motion.reduceMotion) }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: EqualizerNSView, context: Context) -> CGSize? { CGSize(width: 14, height: 11) }
 }
 
@@ -599,6 +620,25 @@ final class EqualizerNSView: NSView {
             bar.bounds = CGRect(x: 0, y: 0, width: w, height: h)
             bar.position = CGPoint(x: x0 + CGFloat(i) * (w + gap) + w / 2, y: h / 2)
         }
+    }
+
+    private weak var tintedFor: NSImage?
+
+    /// Colors the bars with the cover's average shade, lifted so it stays visible on the black island.
+    func setArt(_ image: NSImage?) {
+        guard image !== tintedFor else { return }
+        tintedFor = image
+        var color = NSColor.white.withAlphaComponent(0.92)
+        if let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+           let px = { ctx.interpolationQuality = .medium; ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1)); return ctx.data?.assumingMemoryBound(to: UInt8.self) }() {
+            let avg = NSColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
+            var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0
+            avg.usingColorSpace(.deviceRGB)?.getHue(&h, saturation: &sat, brightness: &b, alpha: nil)
+            color = NSColor(hue: h, saturation: max(sat, 0.25), brightness: max(b, 0.85), alpha: 1)
+        }
+        bars.forEach { $0.backgroundColor = color.cgColor }
     }
 
     func setActive(_ on: Bool) {
@@ -687,6 +727,8 @@ struct UsageChip: View {
                 }
             }
             .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+            // Keep the full width so the parent ViewThatFits drops the reset time instead of this text truncating to "…".
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(Color.white.opacity(0.12)))
             .opacity(stale ? 0.6 : 1)
@@ -721,24 +763,25 @@ struct HUDBar: View {
     @EnvironmentObject var model: IslandModel
     let flare: CGFloat
 
+    /// Plain filled glyphs: they sit on the pill, so they are drawn without the circle the pop-up icon uses.
+    static func pillSymbol(_ hud: HUDState) -> String {
+        switch hud.kind {
+        case .brightness: return hud.level < 0.5 ? "sun.min.fill" : "sun.max.fill"
+        case .keyboard: return "light.max"
+        case .microphone: return hud.level <= 0 ? "mic.slash.fill" : "mic.fill"
+        case .volume:
+            if hud.muted || hud.level <= 0 { return "speaker.slash.fill" }
+            return hud.level < 1.0 / 3 ? "speaker.wave.1.fill" : hud.level < 2.0 / 3 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        }
+    }
+
     var body: some View {
         let hud = model.hud
-        // Modelled on macOS's own HUD: a glyph whose waves/rays fill with the level, a 16-segment bar, and a percentage in a
-        // fixed-width slot so nothing shifts as the number gains a digit.
+        // The iOS Control Center slider for every indicator: one pill that fills with white, the glyph inside, and a percentage
+        // in a fixed-width slot so nothing shifts as the number gains a digit.
         HStack(spacing: 12) {
-            if hud.kind == .brightness || hud.kind == .keyboard {
-                // Brightness is a light, so it gets the iOS Control Center slider: one pill that fills with white, glyph inside.
-                PillLevelSlider(level: hud.shownLevel, symbol: hud.kind == .brightness ? (hud.level < 0.5 ? "sun.min.fill" : "sun.max.fill") : "light.max")
-                    .frame(height: 25)
-            } else {
-                Image(systemName: hud.symbol)
-                    .font(.system(size: 26))
-                    .symbolRenderingMode(.hierarchical)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 40)
-                SegmentedLevelBar(level: hud.shownLevel)
-                    .frame(height: 9)
-            }
+            PillLevelSlider(level: hud.shownLevel, symbol: Self.pillSymbol(hud))
+                .frame(height: 25)
             Text(hud.muted ? "Muted" : "\(Int((hud.level * 100).rounded()))%")
                 .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white.opacity(hud.muted ? 0.55 : 0.8))
@@ -754,28 +797,6 @@ struct HUDBar: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
-    }
-}
-
-/// Sixteen rounded segments, filled left to right. The segment at the edge of the level fills partway, so the fine steps of
-/// Option+Shift+key show up as well as the whole ones.
-struct SegmentedLevelBar: View {
-    let level: Double
-    private let count = 16
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<count, id: \.self) { i in
-                let fill = min(1, max(0, level * Double(count) - Double(i)))
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.2))
-                        Capsule().fill(Color.white).frame(width: g.size.width * fill)
-                    }
-                }
-            }
-        }
-        .animation(.smooth(duration: 0.18), value: level)
     }
 }
 
