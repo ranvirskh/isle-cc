@@ -73,9 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setUpStatusItem()
 
         if args.contains("--demo") { env.media.loadDemo() }
-        // `--demo-hud`: steps through the volume / brightness indicator so it can be inspected. Never used otherwise.
+        // `--demo-hud`: steps through the keyboard backlight / microphone indicator so it can be inspected. Never used otherwise.
         if args.contains("--demo-hud") {
-            let steps: [HUDState] = [HUDState(kind: .brightness, level: 0.62), HUDState(kind: .volume, level: 0.4), HUDState(kind: .volume, level: 0, muted: true), HUDState(kind: .brightness, level: 1)]
+            let steps: [HUDState] = [HUDState(kind: .keyboard, level: 0.62), HUDState(kind: .microphone, level: 0.4), HUDState(kind: .microphone, level: 0), HUDState(kind: .keyboard, level: 1)]
             for (i, hud) in steps.enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3 + Double(i) * 3) { [weak island] in island?.showHUD(hud) }
             }

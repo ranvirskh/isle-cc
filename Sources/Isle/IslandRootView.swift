@@ -758,7 +758,7 @@ struct UsageAlertView: View {
     }
 }
 
-/// Volume / brightness indicator: icon, name and a level bar, updated live while keys repeat.
+/// Keyboard backlight / microphone indicator: icon, name and a level bar, updated live while keys repeat.
 struct HUDBar: View {
     @EnvironmentObject var model: IslandModel
     let flare: CGFloat
@@ -766,12 +766,8 @@ struct HUDBar: View {
     /// Plain filled glyphs: they sit on the pill, so they are drawn without the circle the pop-up icon uses.
     static func pillSymbol(_ hud: HUDState) -> String {
         switch hud.kind {
-        case .brightness: return hud.level < 0.5 ? "sun.min.fill" : "sun.max.fill"
         case .keyboard: return "light.max"
         case .microphone: return hud.level <= 0 ? "mic.slash.fill" : "mic.fill"
-        case .volume:
-            if hud.muted || hud.level <= 0 { return "speaker.slash.fill" }
-            return hud.level < 1.0 / 3 ? "speaker.wave.1.fill" : hud.level < 2.0 / 3 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
         }
     }
 
@@ -780,18 +776,18 @@ struct HUDBar: View {
         // The iOS Control Center slider for every indicator: one pill that fills with white, the glyph inside, and a percentage
         // in a fixed-width slot so nothing shifts as the number gains a digit.
         HStack(spacing: 12) {
-            PillLevelSlider(level: hud.shownLevel, symbol: Self.pillSymbol(hud))
+            PillLevelSlider(level: hud.level, symbol: Self.pillSymbol(hud))
                 .frame(height: 25)
-            Text(hud.muted ? "Muted" : "\(Int((hud.level * 100).rounded()))%")
+            Text("\(Int((hud.level * 100).rounded()))%")
                 .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white.opacity(hud.muted ? 0.55 : 0.8))
+                .foregroundStyle(.white.opacity(0.8))
                 .frame(width: 48, alignment: .trailing)
         }
-        .animation(.smooth(duration: 0.18), value: hud.shownLevel)
-        // One element for VoiceOver: "Volume, 40 percent" (or "muted"), instead of an icon, a title and a bare bar.
+        .animation(.smooth(duration: 0.18), value: hud.level)
+        // One element for VoiceOver: "Keyboard backlight, 40 percent", instead of an icon, a title and a bare bar.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(hud.title)
-        .accessibilityValue(hud.muted ? "Muted" : "\(Int((hud.level * 100).rounded())) percent")
+        .accessibilityValue("\(Int((hud.level * 100).rounded())) percent")
         .padding(.horizontal, flare + 24)
         .padding(.top, model.isNotched ? model.collapsedSize.height + 2 : 10)
         .padding(.bottom, 12)

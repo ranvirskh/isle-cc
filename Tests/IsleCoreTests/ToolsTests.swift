@@ -69,15 +69,18 @@ final class ToolsTests: XCTestCase {
 
 final class HUDTests: XCTestCase {
     func testParseKeyDownAndUp() {
-        // Volume up, key down: code 0, flags 0x0A00. Key up: 0x0B00. Repeat bit set.
-        XCTAssertEqual(MediaKeyPress.parse(data1: (0 << 16) | 0x0A00), MediaKeyPress(key: .volumeUp, isDown: true, isRepeat: false))
-        XCTAssertEqual(MediaKeyPress.parse(data1: (3 << 16) | 0x0B00), MediaKeyPress(key: .brightnessDown, isDown: false, isRepeat: false))
-        XCTAssertEqual(MediaKeyPress.parse(data1: (7 << 16) | 0x0A01), MediaKeyPress(key: .mute, isDown: true, isRepeat: true))
+        // Keyboard backlight up, key down: code 21, flags 0x0A00. Key up: 0x0B00. Repeat bit set.
+        XCTAssertEqual(MediaKeyPress.parse(data1: (21 << 16) | 0x0A00), MediaKeyPress(key: .keyboardUp, isDown: true, isRepeat: false))
+        XCTAssertEqual(MediaKeyPress.parse(data1: (22 << 16) | 0x0B00), MediaKeyPress(key: .keyboardDown, isDown: false, isRepeat: false))
+        XCTAssertEqual(MediaKeyPress.parse(data1: (21 << 16) | 0x0A01), MediaKeyPress(key: .keyboardUp, isDown: true, isRepeat: true))
     }
 
     func testParseIgnoresOtherKeys() {
         XCTAssertNil(MediaKeyPress.parse(data1: (16 << 16) | 0x0A00))   // play/pause
         XCTAssertNil(MediaKeyPress.parse(data1: (0 << 16) | 0x0C00))    // unknown state
+        XCTAssertNil(MediaKeyPress.parse(data1: (0 << 16) | 0x0A00))    // volume up: left to macOS
+        XCTAssertNil(MediaKeyPress.parse(data1: (2 << 16) | 0x0A00))    // brightness up: left to macOS
+        XCTAssertNil(MediaKeyPress.parse(data1: (7 << 16) | 0x0A00))    // mute: left to macOS
     }
 
     func testSteps() {
@@ -89,15 +92,6 @@ final class HUDTests: XCTestCase {
         XCTAssertEqual(HUDStep.next(0.5, up: true, fine: true, percent: 8), 0.52, accuracy: 1e-9)
         XCTAssertEqual(HUDStep.next(0.5, up: true, fine: true, percent: 1), 0.505, accuracy: 1e-9)
         XCTAssertEqual(HUDStep.next(0.5, up: true, fine: false, percent: 500), 0.75, accuracy: 1e-9)   // clamped to 25%
-    }
-
-    func testSymbolsAndLevel() {
-        XCTAssertEqual(HUDState(kind: .volume, level: 0.2).symbol, "speaker.wave.1.circle.fill")
-        XCTAssertEqual(HUDState(kind: .volume, level: 0.9).symbol, "speaker.wave.3.circle.fill")
-        XCTAssertEqual(HUDState(kind: .volume, level: 0.5, muted: true).symbol, "speaker.slash.circle.fill")
-        XCTAssertEqual(HUDState(kind: .volume, level: 0.5, muted: true).shownLevel, 0)
-        XCTAssertEqual(HUDState(kind: .brightness, level: 0.8).symbol, "sun.max.circle.fill")
-        XCTAssertEqual(HUDState(kind: .brightness, level: 3).level, 1)
     }
 }
 

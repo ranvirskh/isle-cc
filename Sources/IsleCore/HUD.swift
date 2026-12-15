@@ -1,20 +1,17 @@
 import Foundation
 
-public enum HUDKind: String, Equatable { case volume, brightness, keyboard, microphone }
+public enum HUDKind: String, Equatable { case keyboard, microphone }
 
-/// What the notch HUD shows: a level from 0 to 1 for volume or brightness.
+/// What the notch HUD shows: a level from 0 to 1 for the keyboard backlight or the microphone.
 public struct HUDState: Equatable {
     public var kind: HUDKind
     public var level: Double
-    public var muted: Bool
-    public init(kind: HUDKind, level: Double, muted: Bool = false) {
-        self.kind = kind; self.level = min(1, max(0, level)); self.muted = muted
+    public init(kind: HUDKind, level: Double) {
+        self.kind = kind; self.level = min(1, max(0, level))
     }
 
     public var title: String {
         switch kind {
-        case .volume: return "Volume"
-        case .brightness: return "Brightness"
         case .keyboard: return "Keyboard backlight"
         case .microphone: return "Microphone"
         }
@@ -22,22 +19,15 @@ public struct HUDState: Equatable {
 
     public var symbol: String {
         switch kind {
-        case .brightness: return level < 0.5 ? "sun.min.circle.fill" : "sun.max.circle.fill"
         case .keyboard: return level <= 0 ? "light.min" : "light.max"
         case .microphone: return level <= 0 ? "mic.slash.fill" : "mic.fill"
-        case .volume:
-            if muted || level <= 0 { return "speaker.slash.circle.fill" }
-            return level < 1.0 / 3 ? "speaker.wave.1.circle.fill" : level < 2.0 / 3 ? "speaker.wave.2.circle.fill" : "speaker.wave.3.circle.fill"
         }
     }
-
-    /// Fill shown by the bar: a muted speaker shows empty.
-    public var shownLevel: Double { muted ? 0 : level }
 }
 
-/// The media keys that carry volume and brightness (IOKit NX_KEYTYPE_* values).
+/// The media keys the tap acts on (IOKit NX_KEYTYPE_* values). Volume and brightness keys are not listed, so they pass to macOS.
 public enum MediaKey: Int, Equatable {
-    case volumeUp = 0, volumeDown = 1, brightnessUp = 2, brightnessDown = 3, mute = 7, keyboardUp = 21, keyboardDown = 22
+    case keyboardUp = 21, keyboardDown = 22
 }
 
 public struct MediaKeyPress: Equatable {

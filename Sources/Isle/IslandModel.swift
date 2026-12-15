@@ -22,8 +22,8 @@ final class IslandModel: ObservableObject {
     @Published var popup: PopupItem?
     /// A drag from another app is heading for the notch: show the AirDrop / Shelf drop targets.
     @Published var externalDrag = false
-    /// Latest volume / brightness level shown by the HUD pop-up.
-    @Published var hud = HUDState(kind: .volume, level: 0)
+    /// Latest keyboard backlight / microphone level shown by the HUD pop-up.
+    @Published var hud = HUDState(kind: .keyboard, level: 0)
     /// Drives the content fade, which trails the shape on the way in and leads it on the way out.
     @Published var contentVisible = false
     /// Music is playing: the collapsed island widens to show the cover (left) and an equalizer (right).

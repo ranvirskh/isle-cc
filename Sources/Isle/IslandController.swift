@@ -146,7 +146,7 @@ final class IslandController {
     /// a full-screen Space; the privacy dots do not, because they are about safety rather than music.
     private func updateLive() {
         // Without a notch there is nothing to hide inside, so the idle island is invisible: no passive items at all.
-        // It only appears when hovered/clicked, or for event pop-ups (volume, song change, task finished).
+        // It only appears when hovered/clicked, or for event pop-ups (keyboard backlight, song change, task finished).
         model.idlePill = settings.idlePill
         let quiet = !model.showsIdle
         // With the live-items setting off, the notch only widens for Claude usage, while something is actively using Claude.
@@ -473,7 +473,7 @@ final class IslandController {
         setTab(tabs[index])
     }
 
-    /// Volume / brightness indicator. Key repeats only update the level and restart the timer; a HUD never queues behind other pop-ups.
+    /// Keyboard backlight / microphone indicator. Key repeats only update the level and restart the timer; a HUD never queues behind other pop-ups.
     func showHUD(_ hud: HUDState) {
         model.hud = hud
         let duration = Motion.scaled(1.6)

@@ -1,13 +1,12 @@
+/// Replaces the macOS keyboard backlight overlay with an indicator in the island, and shows the microphone level there.
+///
+/// How: a session event tap sees the system-defined media-key events (needs the Accessibility permission). For a keyboard
+/// backlight key it sets the level itself (private CoreBrightness), swallows the key so macOS never draws its own overlay,
+/// and asks the island to show the new level. Every other key, and a key it cannot act on, passes through untouched.
 import AppKit
 import ApplicationServices
 import IsleCore
 
-/// Replaces the macOS volume and brightness overlay with an indicator in the island.
-///
-/// How: a session event tap sees the system-defined media-key events (needs the Accessibility permission). For a key
-/// it can act on, it sets the level itself (CoreAudio for volume, DisplayServices for brightness), swallows the key
-/// so macOS never draws its own overlay, and asks the island to show the new level. For a key it cannot act on
-/// (an HDMI speaker with no volume control, no built-in display) it lets the key through untouched.
 @MainActor
 final class HUDController: ObservableObject {
     @Published private(set) var trusted = AXIsProcessTrusted()
@@ -85,7 +84,7 @@ final class HUDController: ObservableObject {
         source = CFMachPortCreateRunLoopSource(nil, t, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: t, enable: true)
-        Log.write("hud: event tap installed, brightness available=\(SystemLevels.brightnessAvailable)")
+        Log.write("hud: event tap installed")
     }
 
     private func removeTap() {
@@ -113,29 +112,12 @@ final class HUDController: ObservableObject {
     /// Acts on a key press. Returns the level to show, or nil when the key should be left to macOS.
     private func apply(_ press: MediaKeyPress, fine: Bool) -> HUDState? {
         switch press.key {
-        case .volumeUp, .volumeDown, .mute:
-            guard let current = SystemLevels.volume() else { return nil }
-            guard press.isDown else { return HUDState(kind: .volume, level: current, muted: SystemLevels.isMuted()) }   // swallow the key-up too
-            if press.key == .mute {
-                guard SystemLevels.setMuted(!SystemLevels.isMuted()) else { return nil }
-                return HUDState(kind: .volume, level: current, muted: SystemLevels.isMuted())
-            }
-            let next = HUDStep.next(current, up: press.key == .volumeUp, fine: fine, percent: settings.hudStepPercent)
-            guard SystemLevels.setVolume(next) else { return nil }
-            if SystemLevels.isMuted(), next > 0 { SystemLevels.setMuted(false) }   // like macOS: raising the volume unmutes
-            return HUDState(kind: .volume, level: next, muted: SystemLevels.isMuted())
         case .keyboardUp, .keyboardDown:
-            guard settings.hudMicrophone, SystemLevels.keyboardBacklightAvailable, let current = SystemLevels.keyboardBacklight() else { return nil }
+            guard SystemLevels.keyboardBacklightAvailable, let current = SystemLevels.keyboardBacklight() else { return nil }
             guard press.isDown else { return HUDState(kind: .keyboard, level: current) }
             let next = HUDStep.next(current, up: press.key == .keyboardUp, fine: fine, percent: settings.hudStepPercent)
             guard SystemLevels.setKeyboardBacklight(next) else { return nil }
             return HUDState(kind: .keyboard, level: next)
-        case .brightnessUp, .brightnessDown:
-            guard SystemLevels.brightnessAvailable, let current = SystemLevels.brightness() else { return nil }
-            guard press.isDown else { return HUDState(kind: .brightness, level: current) }
-            let next = HUDStep.next(current, up: press.key == .brightnessUp, fine: fine, percent: settings.hudStepPercent)
-            guard SystemLevels.setBrightness(next) else { return nil }
-            return HUDState(kind: .brightness, level: next)
         }
     }
 }

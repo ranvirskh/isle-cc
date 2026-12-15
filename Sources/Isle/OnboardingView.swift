@@ -7,7 +7,7 @@ struct OnboardingView: View {
 
     private let pages: [(symbol: String, title: String, text: String)] = [
         ("macwindow.on.rectangle", "Meet Isle", "Isle lives in your notch. Move the pointer to the top center of the screen and it opens; move away and it closes. Click the menu bar icon for Settings."),
-        ("switch.2", "Turn on what you want", "Home and Shelf are on. Tools, Clipboard, System, Reminders, Mirror, Scripts, AI agents, the volume and brightness indicator and global shortcuts are all optional. Switch them on in Settings under Look."),
+        ("switch.2", "Turn on what you want", "Home and Shelf are on. Tools, Clipboard, System, Reminders, Mirror, Scripts, AI agents, the keyboard backlight and microphone indicator and global shortcuts are all optional. Switch them on in Settings under Look."),
         ("lock.shield", "Permissions, only when needed", "Isle asks macOS for Calendar, Reminders, Camera or Accessibility only when you turn on a feature that needs it. Nothing is sent anywhere unless a setting says so."),
     ]
 

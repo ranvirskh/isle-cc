@@ -47,8 +47,8 @@ public enum SettingsKey {
     public static let songBanner = "songBanner"                   // default true
     public static let hiddenDisplays = "hiddenDisplays"           // comma-separated display UUIDs the island is hidden on
     public static let externalDisplays = "externalDisplays"       // show the island on external displays, default false
-    public static let hudReplacement = "hudReplacement"           // volume / brightness HUD in the island (needs Accessibility), default false
-    public static let hudStepPercent = "hudStepPercent"           // percentage points per volume / brightness key press, default 6
+    public static let hudReplacement = "hudReplacement"           // keyboard backlight indicator in the island (needs Accessibility), default false
+    public static let hudStepPercent = "hudStepPercent"           // percentage points per keyboard backlight key press, default 6
     public static let calendarTabEnabled = "calendarTabEnabled"   // Calendar tab (month grid and day agenda), default false
     public static let mirrorEnabled = "mirrorEnabled"             // Mirror (camera) tab, default false
     public static let scriptsEnabled = "scriptsEnabled"           // Scripts tab, default false
@@ -131,7 +131,7 @@ public enum SettingsKey {
 }
 
 public enum IsleInfo {
-    public static let version = "1.3.14"
+    public static let version = "1.4.0"
     public static let bundleID = "local.isle.app"
 
     /// LRCLIB requires clients to identify themselves: name, version, and a homepage or contact.

@@ -291,27 +291,27 @@ struct SettingsView: View {
     }
 }
 
-/// Volume and brightness indicator in the island. Needs the Accessibility permission to see the media keys.
+/// Keyboard backlight and microphone indicator in the island. Needs the Accessibility permission to see the media keys.
 struct HUDSettingsRow: View {
     @ObservedObject var hud: HUDController
     @ObservedObject var settings: Settings
 
     var body: some View {
-        Toggle("Volume and brightness indicator in the island (replaces the macOS overlay)", isOn: Binding(get: { settings.hudReplacement }, set: { settings.hudReplacement = $0 }))
+        Toggle("Keyboard backlight indicator in the island (replaces the macOS overlay)", isOn: Binding(get: { settings.hudReplacement }, set: { settings.hudReplacement = $0 }))
         if settings.hudReplacement {
             HStack {
                 Text("Change per key press")
                 Slider(value: Binding(get: { settings.hudStepPercent }, set: { settings.hudStepPercent = $0.rounded() }), in: HUDStep.percentRange, step: 1)
                 Text("\(Int(settings.hudStepPercent))%").monospacedDigit().frame(width: 44, alignment: .trailing)
             }
-            Toggle("Also show keyboard backlight and microphone level", isOn: Binding(get: { settings.hudMicrophone }, set: { settings.hudMicrophone = $0 }))
+            Toggle("Also show the microphone level", isOn: Binding(get: { settings.hudMicrophone }, set: { settings.hudMicrophone = $0 }))
             if hud.trusted {
-                Text(SystemLevels.brightnessAvailable ? "Active. Shift-Option moves a quarter of that per press."
-                     : "Active for volume. Brightness control is not available on this Mac, so the macOS overlay is used for it.")
+                Text(SystemLevels.keyboardBacklightAvailable ? "Active. Shift-Option moves a quarter of that per press."
+                     : "Active. This Mac has no keyboard backlight, so only the microphone level is shown.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack {
-                    Text("Needs the Accessibility permission to see the volume and brightness keys.").font(.caption).foregroundStyle(.secondary)
+                    Text("Needs the Accessibility permission to see the keyboard backlight keys.").font(.caption).foregroundStyle(.secondary)
                     Button("Open Accessibility Settings") { hud.openAccessibilitySettings() }
                 }
             }
